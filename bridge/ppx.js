@@ -112,6 +112,28 @@ function quoteEntry(entry) {
   return /\s/.test(entry) ? `"${entry}"` : entry;
 }
 
+/**
+ * Proxifier has no CIDR notation: a target such as `10.0.0.0/8` makes it refuse
+ * the whole profile, and its log then only says "Current profile was not found
+ * on the web server" (verified against Proxifier 3.15.0 on macOS). Refuse the
+ * entry here, where the reason can be shown, instead of at the next pull.
+ * An address range is written `first-last`, e.g. `10.0.0.0-10.255.255.255`.
+ */
+const CIDR_TARGET = /^\d{1,3}(?:\.\d{1,3}){3}\/\d{1,3}$/;
+
+function assertNoCidrTargets(values) {
+  for (const value of values ?? []) {
+    const target = String(value).trim();
+    if (CIDR_TARGET.test(target)) {
+      throw new Error(
+        `cannot store target ${JSON.stringify(target)}: Proxifier rejects CIDR notation ` +
+          'and would refuse the whole profile; write the address range instead, ' +
+          'e.g. 10.0.0.0-10.255.255.255',
+      );
+    }
+  }
+}
+
 function joinList(values) {
   return (values ?? [])
     .map((s) => String(s).trim())
@@ -204,7 +226,10 @@ export class Rule {
     }
     if (patch.enabled !== undefined) this.el.setAttr('enabled', patch.enabled ? 'true' : 'false');
     if (patch.applications !== undefined) writeList(this.el, 'Applications', patch.applications);
-    if (patch.targets !== undefined) writeList(this.el, 'Targets', patch.targets);
+    if (patch.targets !== undefined) {
+      assertNoCidrTargets(patch.targets);
+      writeList(this.el, 'Targets', patch.targets);
+    }
     if (patch.ports !== undefined) writeList(this.el, 'Ports', patch.ports);
     if (patch.action !== undefined) {
       const type = patch.action.type;
@@ -435,6 +460,16 @@ export class Profile {
     }
     this._proxyList().removeChild(el);
     return true;
+  }
+
+  /**
+   * Check the targets of every rule. `parse()` is deliberately lenient so that
+   * a stored profile which predates this check still loads; content entering
+   * the store (raw PUT, import) goes through this instead.
+   */
+  assertTargetsAcceptable() {
+    for (const rule of this.rules()) assertNoCidrTargets(rule.targets);
+    return this;
   }
 
   toXml() {

@@ -220,7 +220,7 @@ export function createServer(cfg, { persist = true } = {}) {
         if (req.method === 'PUT') {
           const body = await readBody(req);
           // Validate before persisting so a bad payload can never reach Proxifier.
-          const parsed = Profile.parse(body.xml);
+          const parsed = Profile.parse(body.xml).assertTargetsAcceptable();
           const { backup } = store.save(profileName, parsed, { reason: 'raw-put' });
           return send(res, 200, { ok: true, backup, rules: parsed.rules().length }, cors);
         }

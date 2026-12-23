@@ -80,6 +80,20 @@ These all caused a real "Update skipped" until they were fixed:
 7. **`Default` is a reserved profile name** — Proxifier refuses
    *"This name is reserved, please choose another one."* Its built-in profile
    file is `default.ppx`.
+8. **`<Targets>` has no CIDR notation.** An entry such as `10.0.0.0/8` makes
+   Proxifier refuse the whole profile, with the same misleading *"not found on
+   the web server"* line as the other errors above. Verified on Proxifier
+   3.15.0 / macOS 27.2 by swapping one rule's targets and reading the log:
+
+   | targets of the rule | result |
+   |---|---|
+   | `*.lvmhsh.cn` | updated |
+   | `10.0.0.0/8` | skipped |
+   | `10.0.0.0-10.255.255.255; 172.16.0.0-172.31.255.255; 192.168.0.0-192.168.255.255; 169.254.0.0-169.254.255.255; *.lvmhsh.cn` | updated |
+
+   Write an address range as `first-last`. `ppx.js` rejects CIDR entries when
+   content enters the store (rule edits, raw PUT, `import`); `Profile.parse()`
+   stays lenient so a profile stored before that check still loads.
 
 ## Rules
 
@@ -91,6 +105,8 @@ These all caused a real "Update skipped" until they were fixed:
   frequently empty — a single proxy does not need a chain).
 - `Rule enabled="false"` disables a rule; an absent attribute means enabled.
 - List elements (`Applications`, `Targets`, `Ports`) are `;`-separated.
+- `Targets` accepts wildcards, hostnames, single addresses and `first-last`
+  address ranges. It does **not** accept CIDR notation (see item 8 above).
 
 ## Why a real base profile matters
 

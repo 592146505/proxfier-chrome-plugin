@@ -160,7 +160,7 @@ function cmdImport(args) {
   // Parse (validates AND normalises list quoting) and store what we parsed, not
   // the raw bytes — otherwise an unquoted entry would be imported verbatim and
   // Proxifier would refuse the profile.
-  const parsed = Profile.parse(xml);
+  const parsed = Profile.parse(xml).assertTargetsAcceptable();
   const name = flag(args, 'as', path.basename(file).replace(/\.ppx$/i, ''));
   const { backup } = store.writeRaw(name, parsed.toXml(), { reason: 'import' });
   console.log(`imported -> ${path.join(PROFILES_DIR, `${name}.ppx`)}${backup ? ` (replaced, backup: ${backup})` : ''}`);

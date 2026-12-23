@@ -290,6 +290,54 @@ function testQuoting() {
 
 testQuoting();
 
+function testTargets() {
+  const cidr = (targets) => {
+    try {
+      Profile.parse(FIXTURE).ruleAt(0).apply({ targets });
+      return 'accepted';
+    } catch (err) {
+      return /CIDR/.test(err.message) ? 'rejected' : err.message;
+    }
+  };
+  check('a CIDR target is rejected', cidr(['*.local', '10.0.0.0/8']), 'rejected');
+  check('a CIDR target is rejected in a new rule', (() => {
+    try {
+      Profile.parse(FIXTURE).addRule({ name: 'intranet', targets: ['192.168.0.0/16'], action: { type: 'Direct' } });
+      return 'accepted';
+    } catch (err) {
+      return /CIDR/.test(err.message) ? 'rejected' : err.message;
+    }
+  })(), 'rejected');
+  check('an address range target is accepted', cidr(['10.0.0.0-10.255.255.255', '*.local']), 'accepted');
+
+  const ranged = Profile.parse(FIXTURE);
+  ranged.ruleAt(0).apply({ targets: ['::1', '127.0.0.1', '%ComputerName%', '10.0.0.0-10.255.255.255'] });
+  const rx = ranged.toXml();
+  check('plain addresses, IPv6 and variables are not mistaken for CIDR', /CIDR/.test(rx), false);
+  check(
+    'an address range round-trips unchanged',
+    Profile.parse(rx).rules()[0].targets,
+    ['::1', '127.0.0.1', '%ComputerName%', '10.0.0.0-10.255.255.255'],
+  );
+
+  // A stored profile may still carry a CIDR entry from before this check
+  // existed; it has to stay loadable so the rule can be edited.
+  const legacy = Profile.parse(
+    FIXTURE.replace('<Targets>*.github.com; *.openai.com</Targets>', '<Targets>10.0.0.0/8</Targets>'),
+  );
+  check('a stored CIDR target still loads', legacy.rules()[1].targets, ['10.0.0.0/8']);
+  check('a stored CIDR target is flagged for content entering the store', (() => {
+    try {
+      legacy.assertTargetsAcceptable();
+      return 'accepted';
+    } catch (err) {
+      return /CIDR/.test(err.message) ? 'rejected' : err.message;
+    }
+  })(), 'rejected');
+}
+
+testTargets();
+
 function testProxies() {
   const p = Profile.parse(FIXTURE);
   const id = p.addProxy({ type: 'HTTP', address: '10.0.0.2', port: '8080' });

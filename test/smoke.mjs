@@ -83,6 +83,20 @@ check('backups recorded', (await asJson(await api(`/profiles/${NAME}/backups`)))
 check('reject missing token', (await fetch(`${base}/api/profiles`)).status, 401);
 check('reject bad token', (await fetch(`${base}/api/profiles`, { headers: { 'x-bridge-token': 'wrong' } })).status, 401);
 check('reject bad action type', (await asJson(await api(`/profiles/${NAME}/rules`, { method: 'POST', body: JSON.stringify({ rule: { name: 'x', action: { type: 'Nope' } } }) }))).status, 400);
+const cidrRule = await asJson(
+  await api(`/profiles/${NAME}/rules`, {
+    method: 'POST',
+    body: JSON.stringify({ rule: { name: 'cidr', targets: ['10.0.0.0/8'], action: { type: 'Direct' } } }),
+  }),
+);
+check('reject a CIDR target in a new rule', [cidrRule.status, /CIDR/.test(cidrRule.body?.error ?? '')], [400, true]);
+const rawWithCidr = (await (await api(`/profiles/${NAME}/raw`)).text()).replace(
+  '</RuleList>',
+  '<Rule enabled="true"><Name>cidr</Name><Targets>10.0.0.0/8</Targets><Action type="Direct"/></Rule></RuleList>',
+);
+const rawPut = await asJson(await api(`/profiles/${NAME}/raw`, { method: 'PUT', body: JSON.stringify({ xml: rawWithCidr }) }));
+check('reject a raw profile with a CIDR target', [rawPut.status, /CIDR/.test(rawPut.body?.error ?? '')], [400, true]);
+check('the rejected raw profile was not stored', (await (await api(`/profiles/${NAME}/raw`)).text()).includes('10.0.0.0/8'), false);
 
 const index = await fetch(`${base}/t/${cfg.token}/`);
 const links = (await index.text()).match(/href="[^"]+"/g) ?? [];
